@@ -1,0 +1,40 @@
+﻿{
+  "name": "raycast-server-status",
+  "title": "Server Status",
+  "description": "Monitor a Linux host and independent service health checks.",
+  "icon": "server.png",
+  "author": "server-status",
+  "platforms": [
+    "Windows"
+  ],
+  "categories": [
+    "Developer Tools"
+  ],
+  "license": "MIT",
+  "commands": [
+    {
+      "name": "status",
+      "title": "Show Server Status",
+      "description": "Inspect server metrics and recent health checks",
+      "mode": "view"
+    }
+  ],
+  "scripts": {
+    "dev": "ray develop",
+    "build": "ray build -e dist",
+    "lint": "eslint src",
+    "test": "tsx --test tests/*.test.ts"
+  },
+  "dependencies": {
+    "@raycast/api": "2.18.1"
+  },
+  "devDependencies": {
+    "@raycast/eslint-config": "latest",
+    "eslint": "^9",
+    "typescript": "^5.9.3",
+    "@types/node": "^22",
+    "@types/react": "^19",
+    "tsx": "^4",
+    "prettier": "^3"
+  }
+}
