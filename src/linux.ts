@@ -1,4 +1,5 @@
 import { run, type Settings } from "./config";
+import { join } from "node:path";
 export type Metrics = Record<string, string>;
 const script = String.raw`
 export LC_ALL=C
@@ -87,7 +88,10 @@ export function parse(raw: string): Metrics {
 export async function linux(s: Settings) {
   if (!s.HOST) return { state: "Set RAY_SERVER_HOST" };
   try {
-    const { stdout } = await run("ssh.exe", args(s), {
+    const ssh = process.env.SystemRoot
+      ? join(process.env.SystemRoot, "System32", "OpenSSH", "ssh.exe")
+      : "ssh.exe";
+    const { stdout } = await run(ssh, args(s), {
       windowsHide: true,
       timeout: 8500,
       maxBuffer: 32768,
@@ -98,7 +102,7 @@ export async function linux(s: Settings) {
     const failure = error as Error & {
       stderr?: string;
       killed?: boolean;
-      code?: string;
+      code?: string | number;
     };
     const reason = failure.stderr || failure.message;
     return {
@@ -122,7 +126,8 @@ export async function linux(s: Settings) {
                         ? "No route"
                         : /timed out/i.test(reason)
                           ? "SSH timeout"
-                          : "SSH unavailable",
+                          : "SSH unavailable" +
+                            (failure.code ? " (" + failure.code + ")" : ""),
     };
   }
 }
