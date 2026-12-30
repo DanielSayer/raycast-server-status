@@ -11,6 +11,8 @@ export type Settings = Partial<
     | "SERVICE"
     | "READY"
     | "LIVE"
+    | "PROCESS"
+    | "STARTUP_UNIT"
     | "WEB"
     | "WORKER"
     | "UNITS"

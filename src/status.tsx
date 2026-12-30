@@ -7,7 +7,7 @@ import {
   Keyboard,
 } from "@raycast/api";
 import { useMonitor } from "./use-monitor";
-import { rows } from "./rows";
+import { rows, startupDiagnostic } from "./rows";
 const time = (at?: number) =>
   at ? new Date(at).toLocaleString() : "No successful check";
 export default function Status({
@@ -17,6 +17,7 @@ export default function Status({
   const r = h.recent[0];
   const host = rows(s, h, false);
   const services = rows(s, h, true);
+  const startup = startupDiagnostic(s, h);
   const section = (title: string, items: typeof host) =>
     "## " +
     title +
@@ -42,10 +43,11 @@ export default function Status({
       ? "**Cached readings · awaiting refresh**"
       : "",
     ...blocks,
+    startup.length ? section("Startup diagnostics", startup) : "",
     !s.HOST
       ? "Set **RAY_SERVER_HOST** to an OpenSSH alias in Windows user environment variables. Refresh to apply."
       : "",
-    !s.READY && !s.LIVE
+    !s.READY && !s.LIVE && !s.PROCESS
       ? "Set **RAY_SERVER_READY** or **RAY_SERVER_LIVE** to an HTTPS health URL for public monitoring."
       : "",
     r && !r.metrics && s.HOST
@@ -71,6 +73,7 @@ export default function Status({
               x.metrics?.CPU && "CPU " + x.metrics.CPU,
               x.ready && "Ready " + x.ready.state,
               x.live && "Live " + x.live.state,
+              x.process && "Worker " + x.process.state,
             ]
               .filter(Boolean)
               .join(" · "),

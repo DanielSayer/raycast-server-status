@@ -40,18 +40,20 @@ export type Reading = {
   metrics?: Metrics;
   ready?: Check;
   live?: Check;
+  process?: Check;
 };
 export async function sample(s: Settings): Promise<Reading> {
-  const [host, ready, live] = await Promise.all([
+  const [host, ready, live, process] = await Promise.all([
     linux(s),
     check(s.READY),
     check(s.LIVE),
+    check(s.PROCESS),
   ]);
-  return { ...host, ready, live, at: Date.now() };
+  return { ...host, ready, live, process, at: Date.now() };
 }
 export type History = { recent: Reading[]; last?: Reading; publicAt?: number };
 export function append(old: History, next: Reading): History {
-  const probes = [next.ready, next.live].filter(Boolean);
+  const probes = [next.ready, next.live, next.process].filter(Boolean);
   return {
     recent: [next, ...old.recent].slice(0, 12),
     last: next.metrics ? next : old.last,

@@ -24,6 +24,7 @@ export function command(s: Settings) {
   for (const key of ["WEB", "WORKER"] as const) {
     const name = s[key];
     if (!name) continue;
+    if (s.PROCESS && (key === "WORKER" || s.LIVE)) continue;
     if (!/^[\w][\w.-]*$/.test(name)) throw Error("config");
     lines.push(
       `printf '\n${key}='; timeout 2 docker inspect --type container -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' ${name} 2>/dev/null || echo unknown`,
