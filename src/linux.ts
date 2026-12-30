@@ -1,5 +1,6 @@
 import { run, type Settings } from "./config";
 import { join } from "node:path";
+import { homedir } from "node:os";
 export type Metrics = Record<string, string>;
 const script = String.raw`
 export LC_ALL=C
@@ -88,10 +89,24 @@ export function parse(raw: string): Metrics {
 export async function linux(s: Settings) {
   if (!s.HOST) return { state: "Set RAY_SERVER_HOST" };
   try {
-    const ssh = process.env.SystemRoot
-      ? join(process.env.SystemRoot, "System32", "OpenSSH", "ssh.exe")
-      : "ssh.exe";
+    // Restore Windows paths omitted by Raycast. OpenSSH can otherwise exit 255 before connecting.
+    const root =
+      process.env.SystemRoot ||
+      process.env.SYSTEMROOT ||
+      process.env.windir ||
+      "C:\\Windows";
+    const ssh = join(root, "System32", "OpenSSH", "ssh.exe");
+    const home = homedir();
+    const env = {
+      ...process.env,
+      SystemRoot: root,
+      WINDIR: root,
+      USERPROFILE: home,
+      ProgramData: process.env.ProgramData || join(root, "..", "ProgramData"),
+      LOCALAPPDATA: process.env.LOCALAPPDATA || join(home, "AppData", "Local"),
+    };
     const { stdout } = await run(ssh, args(s), {
+      env,
       windowsHide: true,
       timeout: 8500,
       maxBuffer: 32768,
