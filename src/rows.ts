@@ -33,8 +33,10 @@ export function rows(s: Settings, h: History, services: boolean): Row[] {
     if (c)
       result.push([
         result.length ? name : s.SERVICE || name,
-        c.state + (c.ms != null ? " · " + c.ms + " ms" : ""),
-        c.ok,
+        c.state === "429"
+          ? "Rate limited"
+          : c.state + (c.ms != null ? " · " + c.ms + " ms" : ""),
+        c.state === "429" ? undefined : c.ok,
       ]);
   }
   for (const [key, title] of [

@@ -1,8 +1,40 @@
 import { test } from "node:test";
+import { mkdtemp, rm } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { sharedHistory } from "../src/shared";
 import assert from "node:assert/strict";
 import { append, check, sample, type History } from "../src/checks";
 import { args, parse, command } from "../src/linux";
 import { rows, startupDiagnostic } from "../src/rows";
+test("two cards and details share a single cold refresh", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "widget-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let calls = 0;
+  const read = () =>
+    sharedHistory(
+      directory,
+      "demo",
+      false,
+      async () => {
+        calls++;
+        return {
+          at: Date.now(),
+          state: "Online",
+          ready: { state: "429", ok: false },
+        };
+      },
+      { recent: [] },
+    );
+  const histories = await Promise.all([read(), read(), read()]);
+  assert.equal(calls, 1);
+  for (const h of histories)
+    assert.deepEqual(rows({}, h, true)[0], [
+      "Ready",
+      "Rate limited",
+      undefined,
+    ]);
+});
 
 test("live endpoints take priority over container access and retain startup evidence", () => {
   const s = {

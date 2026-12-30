@@ -1,8 +1,9 @@
-import { Cache } from "@raycast/api";
+import { Cache, environment } from "@raycast/api";
+import { sharedHistory } from "./shared";
 import { createHash } from "node:crypto";
 import { useEffect, useRef, useState } from "react";
 import { settings, type Settings } from "./config";
-import { append, sample, type History } from "./checks";
+import { sample, type History } from "./checks";
 const cache = new Cache();
 export function useMonitor() {
   const [data, setData] = useState<{ s: Settings; history: History }>({
@@ -21,18 +22,15 @@ export function useMonitor() {
         .update(JSON.stringify(s, Object.keys(s).sort()))
         .digest("hex");
       const raw = cache.get(key);
-      let history: History = raw ? JSON.parse(raw) : { recent: [] };
+      const previous: History = raw ? JSON.parse(raw) : { recent: [] };
+      const history = await sharedHistory(
+        environment.supportPath,
+        key,
+        force,
+        () => sample(s),
+        previous,
+      );
       setData({ s, history });
-      if (force || Date.now() - (history.recent[0]?.at ?? 0) > 45000) {
-        const reading = await sample(s);
-        const current = cache.get(key);
-        if (current) history = JSON.parse(current);
-        if (!force && reading.at - (history.recent[0]?.at ?? 0) < 10000)
-          history.recent.shift();
-        history = append(history, reading);
-        cache.set(key, JSON.stringify(history));
-        setData({ s, history });
-      }
     } finally {
       busy.current = false;
       setLoading(false);
