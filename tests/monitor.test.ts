@@ -2,7 +2,52 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { append, check, sample, type History } from "../src/checks";
 import { args, parse, command } from "../src/linux";
-import { rows } from "../src/rows";
+import { rows, startupDiagnostic } from "../src/rows";
+
+test("live endpoints take priority over container access and retain startup evidence", () => {
+  const s = {
+    PROCESS: "https://example.org/worker",
+    LIVE: "https://example.org/live",
+    WEB: "web",
+    WORKER: "jobs",
+    UNITS: "boot,watch.timer",
+    STARTUP_UNIT: "boot",
+  };
+  assert.doesNotMatch(command(s), /docker inspect/);
+  const ok = { state: "200", ok: true };
+  const reading = {
+    at: 1,
+    state: "Online",
+    metrics: { "Unit:boot": "failed", "Unit:watch.timer": "failed" },
+    ready: ok,
+    live: ok,
+    process: ok,
+  };
+  const h = append({ recent: [] }, reading);
+  assert.deepEqual(rows(s, h, true), [
+    ["Ready", "200", true],
+    ["Web", "200", true],
+    ["Worker", "200", true],
+    ["watch.timer", "failed", false],
+  ]);
+  assert.match(startupDiagnostic(s, h)[0][1], /currently ready/);
+  const failure = append(h, {
+    ...reading,
+    at: 2,
+    process: { state: "503", ok: false },
+  });
+  assert.equal(failure.publicAt, 1);
+  assert.deepEqual(rows(s, failure, true)[2], ["Worker", "503", false]);
+  assert.equal(startupDiagnostic(s, failure)[0][1], "failed");
+  const offline = append(h, {
+    ...reading,
+    at: 3,
+    metrics: undefined,
+    state: "SSH timeout",
+  });
+  assert.equal(startupDiagnostic(s, offline)[0][1], "unknown");
+  assert.equal(rows(s, offline, true)[2][2], true);
+});
 test("alias alone needs no Docker, systemd or HTTP", () => {
   const s = { HOST: "example-host" };
   assert.doesNotMatch(command(s), /docker|systemctl|curl/);
