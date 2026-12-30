@@ -38,6 +38,9 @@ export default function Status({
   ];
   if (launchContext?.services) blocks.reverse();
   const text = [
+    r && Date.now() - r.at > 90000
+      ? "**Cached readings · awaiting refresh**"
+      : "",
     ...blocks,
     !s.HOST
       ? "Set **RAY_SERVER_HOST** to an OpenSSH alias in Windows user environment variables. Refresh to apply."
@@ -45,7 +48,7 @@ export default function Status({
     !s.READY && !s.LIVE
       ? "Set **RAY_SERVER_READY** or **RAY_SERVER_LIVE** to an HTTPS health URL for public monitoring."
       : "",
-    !r?.metrics && s.HOST
+    r && !r.metrics && s.HOST
       ? "Check your network and try the alias in OpenSSH. Verify the host fingerprint separately. Local service checks require SSH."
       : "",
     !r?.metrics && h.last

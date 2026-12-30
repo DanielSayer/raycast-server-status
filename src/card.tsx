@@ -11,6 +11,8 @@ import { useMonitor } from "./use-monitor";
 import { rows } from "./rows";
 export function Card({ services }: { services: boolean }) {
   const { s, history, loading, refresh } = useMonitor();
+  const previous = history.recent[0];
+  const stale = previous && Date.now() - previous.at > 90000;
   return (
     <Widget.List
       layout="rows"
@@ -36,14 +38,20 @@ export function Card({ services }: { services: boolean }) {
         </ActionPanel>
       }
     >
-      {rows(s, history, services)
+      {(stale
+        ? [
+            ["Cached", new Date(previous.at).toLocaleTimeString()] as const,
+            ...rows(s, history, services),
+          ]
+        : rows(s, history, services)
+      )
         .slice(0, 12)
         .map(([title, value, ok], index) => (
           <Widget.List.Item
             key={index}
             title={title}
             icon={
-              ok === undefined
+              stale || ok === undefined
                 ? undefined
                 : {
                     source: Icon.CircleFilled,

@@ -53,6 +53,7 @@ export function args(s: Settings) {
   )
     throw Error("config");
   return [
+    "-n",
     "-T",
     "-o",
     "BatchMode=yes",
@@ -93,21 +94,35 @@ export async function linux(s: Settings) {
     });
     return { state: "Online", metrics: parse(stdout) };
   } catch (error) {
-    const reason = String(error);
+    // Avoid matching the echoed command and its arguments in execFile errors.
+    const failure = error as Error & {
+      stderr?: string;
+      killed?: boolean;
+      code?: string;
+    };
+    const reason = failure.stderr || failure.message;
     return {
-      state: /Error: config/.test(reason)
-        ? "Invalid configuration"
-        : /incomplete/.test(reason)
-          ? "Incomplete reading"
-          : /host key|identification has changed/i.test(reason)
-            ? "Verify host key"
-            : /permission denied/i.test(reason)
-              ? "SSH denied"
-              : /ENOENT/.test(reason)
-                ? "Install OpenSSH"
-                : /timed out/i.test(reason)
-                  ? "SSH timeout"
-                  : "SSH unavailable",
+      state: failure.killed
+        ? "SSH timeout"
+        : reason === "config"
+          ? "Invalid configuration"
+          : /incomplete/.test(reason)
+            ? "Incomplete reading"
+            : /host key|identification has changed/i.test(reason)
+              ? "Verify host key"
+              : /permission denied/i.test(reason)
+                ? "SSH denied"
+                : failure.code === "ENOENT"
+                  ? "Install OpenSSH"
+                  : /resolve hostname/i.test(reason)
+                    ? "Unknown host"
+                    : /refused/i.test(reason)
+                      ? "SSH refused"
+                      : /unreachable|no route/i.test(reason)
+                        ? "No route"
+                        : /timed out/i.test(reason)
+                          ? "SSH timeout"
+                          : "SSH unavailable",
     };
   }
 }
