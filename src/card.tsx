@@ -1,4 +1,4 @@
-﻿import {
+import {
   Widget,
   ActionPanel,
   Action,

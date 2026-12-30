@@ -1,4 +1,4 @@
-﻿import { test } from "node:test";
+import { test } from "node:test";
 import assert from "node:assert/strict";
 import { append, check, sample, type History } from "../src/checks";
 import { args, parse, command } from "../src/linux";

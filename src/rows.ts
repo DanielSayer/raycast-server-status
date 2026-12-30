@@ -1,4 +1,4 @@
-﻿import type { Settings } from "./config";
+import type { Settings } from "./config";
 import type { History } from "./checks";
 export type Row = [string, string, boolean?];
 export function rows(s: Settings, h: History, services: boolean): Row[] {

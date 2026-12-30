@@ -1,4 +1,4 @@
-﻿import { run, type Settings } from "./config";
+import { run, type Settings } from "./config";
 export type Metrics = Record<string, string>;
 const script = String.raw`
 export LC_ALL=C

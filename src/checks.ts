@@ -1,4 +1,4 @@
-﻿import type { Settings } from "./config";
+import type { Settings } from "./config";
 import { linux, type Metrics } from "./linux";
 export type Check = { state: string; ms?: number; ok: boolean };
 export async function check(

@@ -1,4 +1,4 @@
-﻿import { Cache } from "@raycast/api";
+import { Cache } from "@raycast/api";
 import { createHash } from "node:crypto";
 import { useEffect, useRef, useState } from "react";
 import { settings, type Settings } from "./config";

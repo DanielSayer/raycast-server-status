@@ -1,4 +1,4 @@
-﻿# Server Status for Raycast on Windows
+# Server Status for Raycast on Windows
 
 Two native Root Search widgets and a detail command. **Linux Server** shows SSH reachability, CPU, memory, root disk use, uptime and available sensors. **Service Health** shows optional HTTPS, container, systemd and tunnel checks. Either widget works on its own.
 
