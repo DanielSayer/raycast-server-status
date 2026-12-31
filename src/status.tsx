@@ -1,32 +1,17 @@
-import { Action, ActionPanel, Color, Icon, Keyboard, List } from "@raycast/api";
+import { Action, ActionPanel, Grid, Icon, Keyboard } from "@raycast/api";
+import { tile, type Tile } from "./tile";
 import { useMonitor } from "./use-monitor";
 import {
   clock,
   disconnected,
   gauges,
+  latency,
   outages,
   services,
   startup,
   uptime,
   type Service,
 } from "./view";
-const kinds = {
-  http: Icon.Globe,
-  container: Icon.Box,
-  tunnel: Icon.Link,
-  unit: Icon.Cog,
-};
-const metricIcons: Record<string, Icon> = {
-  CPU: Icon.ComputerChip,
-  RAM: Icon.MemoryChip,
-  Disk: Icon.HardDrive,
-  Peak: Icon.Temperature,
-};
-const levels = {
-  normal: undefined,
-  high: Color.Orange,
-  critical: Color.Red,
-};
 export default function Status() {
   const { s, history: h, error, refresh, loading } = useMonitor();
   const r = h.recent[0];
@@ -41,6 +26,7 @@ export default function Status() {
   const reading = r?.metrics ? r : h.last;
   const metrics = s.HOST ? reading?.metrics : undefined;
   const oldest = h.recent.at(-1);
+  const configured = !!s.HOST || all.length > 0;
   const since = (id: string) => {
     const outage = past.find((x) => x.id === id && !x.to);
     // An outage already present in the oldest reading started at an unknown time.
@@ -48,6 +34,15 @@ export default function Status() {
       ? "since " + clock(outage.from)
       : undefined;
   };
+  const card = (id: string, content: Tile, url?: string) => (
+    <Grid.Item
+      key={id}
+      id={id}
+      content={{ value: tile(content), tooltip: tooltip(content) }}
+      keywords={(content.label + " " + content.value).split(/[\s-]+/)}
+      actions={actions(url)}
+    />
+  );
   const actions = (url?: string) => (
     <ActionPanel>
       <Action
@@ -59,42 +54,40 @@ export default function Status() {
       {url?.startsWith("https:") && <Action.OpenInBrowser url={url} />}
     </ActionPanel>
   );
-  const service = (x: Service) => (
-    <List.Item
-      key={x.id}
-      title={x.name}
-      subtitle={x.health === "down" ? since(x.id) : undefined}
-      icon={{
-        source: kinds[x.kind],
-        tintColor: x.health === "down" ? Color.Red : Color.SecondaryText,
-      }}
-      accessories={[
-        x.health === "down"
-          ? { text: { value: x.text, color: Color.Red } }
-          : { text: x.ms != null ? x.ms + " ms" : x.text },
-      ]}
-      actions={actions(x.url)}
-    />
-  );
+  const service = (x: Service) =>
+    card(
+      x.id,
+      {
+        label: x.name,
+        value: x.ms != null ? x.ms + " ms" : x.text,
+        tone: x.health === "down" ? "critical" : "normal",
+        note: x.health === "down" ? since(x.id) : undefined,
+        trend: x.health === "ok" ? latency(h, x.id) : undefined,
+        stale: x.health === "unknown",
+      },
+      x.url,
+    );
+  const title = [
+    r && (error ? "Couldn't refresh, last checked " : "Checked ") + clock(r.at),
+    oldest && !past.length && "no outages since " + clock(oldest.at),
+  ];
   return (
-    <List
+    <Grid
+      columns={4}
+      aspectRatio="16/9"
+      fit={Grid.Fit.Fill}
       isLoading={loading}
       searchBarPlaceholder="Filter checks"
-      navigationTitle={
-        r
-          ? (error ? "Couldn't refresh, last checked " : "Checked ") +
-            clock(r.at)
-          : undefined
-      }
+      navigationTitle={title.filter(Boolean).join(" · ") || undefined}
     >
-      <List.EmptyView
+      <Grid.EmptyView
         icon={Icon.HardDrive}
         title={
           loading
             ? "Checking…"
             : error
               ? "Couldn't refresh"
-              : s.HOST || all.length
+              : configured
                 ? "No matching checks"
                 : "Set up Server Status"
         }
@@ -102,97 +95,81 @@ export default function Status() {
           loading
             ? undefined
             : error ||
-              (s.HOST || all.length
+              (configured
                 ? undefined
                 : "Set RAY_SERVER_HOST to an SSH alias or RAY_SERVER_READY to an HTTPS health URL in your Windows user environment variables, then refresh.")
         }
         actions={actions()}
       />
       {(problem || down.length > 0) && (
-        <List.Section title="Needs Attention">
-          {problem && (
-            <List.Item
-              title={problem.title}
-              subtitle={
-                problem.lastSeen
-                  ? "last seen " + clock(problem.lastSeen)
-                  : undefined
-              }
-              icon={{ source: Icon.HardDrive, tintColor: Color.Red }}
-              accessories={[
-                { text: { value: problem.text, color: Color.Red } },
-              ]}
-              actions={actions()}
-            />
-          )}
+        <Grid.Section title="Needs Attention" {...layout}>
+          {problem &&
+            card("HOST", {
+              label: s.LABEL || "Server",
+              value: problem.text,
+              tone: "critical",
+              note: problem.lastSeen
+                ? "last seen " + clock(problem.lastSeen)
+                : undefined,
+            })}
           {down.map(service)}
-        </List.Section>
+        </Grid.Section>
       )}
-      <List.Section title="Services">{rest.map(service)}</List.Section>
+      <Grid.Section title="Services" {...layout}>
+        {rest.map(service)}
+      </Grid.Section>
       {reading && metrics && (
-        <List.Section
+        <Grid.Section
           title={s.LABEL || "Server"}
           subtitle={
             r?.metrics
               ? "up " + uptime(metrics.Uptime)
               : "last reading, " + clock(reading.at)
           }
+          {...layout}
         >
-          {gauges(metrics).map((g) => (
-            <List.Item
-              key={g.id}
-              title={g.title}
-              icon={{
-                source: metricIcons[g.id],
-                tintColor: levels[g.level] ?? Color.SecondaryText,
-              }}
-              accessories={[
-                { text: { value: g.value, color: levels[g.level] } },
-              ]}
-              actions={actions()}
-            />
-          ))}
-          {metrics.Fan && (
-            <List.Item
-              title="Fan"
-              icon={{ source: Icon.Wind, tintColor: Color.SecondaryText }}
-              accessories={[{ text: metrics.Fan }]}
-              actions={actions()}
-            />
+          {gauges(metrics).map((g) =>
+            card(g.id, {
+              label: g.title,
+              value: g.value,
+              tone: g.level,
+              fraction: g.fraction,
+              stale: !r?.metrics,
+            }),
           )}
-          {boot && (
-            <List.Item
-              title={boot.name}
-              subtitle="startup"
-              icon={{ source: Icon.Power, tintColor: Color.SecondaryText }}
-              accessories={[{ text: boot.text }]}
-              actions={actions()}
-            />
-          )}
-        </List.Section>
+          {metrics.Fan &&
+            card("Fan", {
+              label: "Fan",
+              value: metrics.Fan,
+              stale: !r?.metrics,
+            })}
+          {boot &&
+            card("startup", {
+              label: boot.name,
+              value: boot.text,
+              note: "at startup",
+            })}
+        </Grid.Section>
       )}
-      {oldest && (
-        <List.Section title="Outages" subtitle={"since " + clock(oldest.at)}>
-          {recovered.length ? (
-            recovered.map((x) => (
-              <List.Item
-                key={x.id + x.from}
-                title={x.name}
-                subtitle={x.text}
-                icon={{ source: Icon.Clock, tintColor: Color.SecondaryText }}
-                accessories={[{ text: clock(x.from) + " – " + clock(x.to!) }]}
-                actions={actions()}
-              />
-            ))
-          ) : (
-            <List.Item
-              title={past.length ? "No earlier outages" : "None recorded"}
-              icon={{ source: Icon.Clock, tintColor: Color.SecondaryText }}
-              actions={actions()}
-            />
+      {recovered.length > 0 && (
+        <Grid.Section title="Recovered" {...layout}>
+          {recovered.map((x) =>
+            card(x.id + x.from, {
+              label: x.name,
+              value: x.text,
+              note: clock(x.from) + " – " + clock(x.to!),
+            }),
           )}
-        </List.Section>
+        </Grid.Section>
       )}
-    </List>
+    </Grid>
   );
 }
+// Sections do not inherit the grid's layout.
+const layout = {
+  columns: 4,
+  aspectRatio: "16/9",
+  fit: Grid.Fit.Fill,
+} as const;
+const tooltip = (t: Tile) =>
+  [t.label, t.value, t.note].filter(Boolean).join(" · ");

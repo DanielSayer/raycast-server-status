@@ -16,8 +16,9 @@ export default function ServicesWidget() {
     : !r
       ? { title: "No reading yet", subtitle: error }
       : {
-          title: "All systems operational",
-          subtitle: `${count} ${count === 1 ? "check" : "checks"} passed at ${clock(r.at)}`,
+          // Raycast dims an empty state's title and makes its subtitle bold.
+          title: `${count} ${count === 1 ? "check" : "checks"} passed at ${clock(r.at)}`,
+          subtitle: "All systems operational",
         };
   return (
     <Widget.List

@@ -4,7 +4,7 @@ Two Root Search widgets and a detail command, quiet until something breaks.
 
 - **Linux Server** draws temperature, memory, disk and CPU gauges. They turn orange when high and red when critical. If SSH fails, the card says why and when the server was last seen.
 - **Service Health** says "All systems operational" when every check passes. Otherwise it lists only what is down, plus counts of the checks that passed or did not run.
-- **Show Server Status** puts problems first, then every check, server metrics and recent outages with their times.
+- **Show Server Status** is a grid of small cards: problems first, then every check with its recent response times, server metrics, and outages that have recovered.
 
 Either widget works on its own.
 

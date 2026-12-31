@@ -273,3 +273,15 @@ export function exceptions(s: Settings, h: History): Line[] {
     });
   return lines;
 }
+
+/** Recent response times of one public check, oldest first. */
+export function latency(h: History, id: string): number[] {
+  const key = ({ READY: "ready", LIVE: "live", PROCESS: "process" } as const)[
+    id
+  ];
+  if (!key) return [];
+  return h.recent
+    .slice(0, 30)
+    .flatMap((r) => (r[key]?.ok ? (r[key].ms ?? []) : []))
+    .reverse();
+}

@@ -4,11 +4,17 @@ import {
   rename,
   stat,
   unlink,
+  utimes,
   writeFile,
 } from "node:fs/promises";
 import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { append, type History, type Reading } from "./checks";
+
+// Raycast can stop a worker mid-probe, so the lock's owner keeps touching it
+// and an untouched lock is treated as abandoned.
+const TOUCH = 500;
+const ABANDONED = 2500;
 
 /** The saved readings, shown while a new probe runs. */
 export async function savedHistory(
@@ -41,13 +47,17 @@ export async function sharedHistory(
     } catch (error) {
       if ((error as NodeJS.ErrnoException).code !== "EEXIST") throw error;
       const info = await stat(lock).catch(() => undefined);
-      if (info && Date.now() - info.mtimeMs > 15000)
+      if (info && Date.now() - info.mtimeMs > ABANDONED)
         await unlink(lock).catch(() => {});
       if (Date.now() - started > 11000)
         throw Error("Timed out waiting for a server reading");
       await delay(150);
     }
   }
+  const touch = setInterval(() => {
+    const now = new Date();
+    void utimes(lock, now, now).catch(() => {});
+  }, TOUCH);
   try {
     const history = await savedHistory(directory, key);
     const at = history.recent[0]?.at ?? 0;
@@ -57,6 +67,7 @@ export async function sharedHistory(
     await rename(file + ".tmp", file);
     return next;
   } finally {
+    clearInterval(touch);
     await unlink(lock).catch(() => {});
   }
 }

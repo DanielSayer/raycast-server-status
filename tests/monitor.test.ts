@@ -1,15 +1,17 @@
 import { test } from "node:test";
-import { mkdtemp, rm } from "node:fs/promises";
+import { mkdtemp, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { sharedHistory } from "../src/shared";
 import assert from "node:assert/strict";
 import { append, check, sample, type History } from "../src/checks";
+import { svg } from "../src/tile";
 import { args, parse, command } from "../src/linux";
 import {
   disconnected,
   exceptions,
   gauges,
+  latency,
   outages,
   services,
   startup,
@@ -230,4 +232,49 @@ test("gauges warn at their thresholds and uptime drops empty units", () => {
   assert.equal(uptime("0d 4h 49m"), "4h 49m");
   assert.equal(uptime("0d 0h 3m"), "3m");
   assert.equal(uptime("12d 4h 9m"), "12d 4h");
+});
+test("cards escape text, clamp pies and flag problems", () => {
+  const image = svg({ label: "a<b&c", value: "120%", fraction: 1.2 }, "dark");
+  assert.match(image, /a&#60;b&#38;c/);
+  assert.match(image, /dasharray="157\.1 157\.1"/);
+  assert.doesNotMatch(image, /#ff6b6b/);
+  assert.match(
+    svg({ label: "x", value: "HTTP 503", tone: "critical" }, "dark"),
+    /#ff6b6b/,
+  );
+  // One reading is not a trend.
+  assert.doesNotMatch(
+    svg({ label: "x", value: "1 ms", trend: [1] }, "dark"),
+    /polyline/,
+  );
+});
+test("latency runs oldest first and skips failures", () => {
+  const h: History = {
+    recent: [
+      { at: 3, state: "", ready: { state: "200", ok: true, ms: 30 } },
+      { at: 2, state: "", ready: { state: "503", ok: false, ms: 20 } },
+      { at: 1, state: "", ready: { state: "200", ok: true, ms: 10 } },
+    ],
+  };
+  assert.deepEqual(latency(h, "READY"), [10, 30]);
+  assert.deepEqual(latency(h, "TUNNEL"), []);
+});
+test("an abandoned lock is taken over, a slow probe's lock is not", async (t) => {
+  const directory = await mkdtemp(join(tmpdir(), "widget-test-"));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  let calls = 0;
+  const probe = (ms: number) => async () => {
+    calls++;
+    await new Promise((done) => setTimeout(done, ms));
+    return { at: Date.now(), state: "Online" };
+  };
+  await writeFile(join(directory, "killed.json.lock"), "");
+  const started = Date.now();
+  await sharedHistory(directory, "killed", false, probe(0));
+  assert.ok(Date.now() - started < 5000);
+  assert.equal(calls, 1);
+  // Longer than the abandonment limit, as when SSH is timing out.
+  const slow = () => sharedHistory(directory, "slow", false, probe(4000));
+  await Promise.all([slow(), slow()]);
+  assert.equal(calls, 2);
 });
