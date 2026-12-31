@@ -51,13 +51,12 @@ export async function sample(s: Settings): Promise<Reading> {
   ]);
   return { ...host, ready, live, process, at: Date.now() };
 }
-export type History = { recent: Reading[]; last?: Reading; publicAt?: number };
+export type History = { recent: Reading[]; last?: Reading };
+/** About eight hours of background refreshes, enough to explain an overnight outage. */
+export const KEEP = 96;
 export function append(old: History, next: Reading): History {
-  const probes = [next.ready, next.live, next.process].filter(Boolean);
   return {
-    recent: [next, ...old.recent].slice(0, 12),
+    recent: [next, ...old.recent].slice(0, KEEP),
     last: next.metrics ? next : old.last,
-    publicAt:
-      probes.length && probes.every((c) => c?.ok) ? next.at : old.publicAt,
   };
 }

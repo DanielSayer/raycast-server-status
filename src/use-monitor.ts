@@ -1,15 +1,15 @@
-import { Cache, environment } from "@raycast/api";
-import { sharedHistory } from "./shared";
+import { environment } from "@raycast/api";
 import { createHash } from "node:crypto";
 import { useEffect, useRef, useState } from "react";
 import { settings, type Settings } from "./config";
 import { sample, type History } from "./checks";
-const cache = new Cache();
+import { savedHistory, sharedHistory } from "./shared";
 export function useMonitor() {
-  const [data, setData] = useState<{ s: Settings; history: History }>({
-    s: {},
-    history: { recent: [] },
-  });
+  const [data, setData] = useState<{
+    s: Settings;
+    history: History;
+    error?: string;
+  }>({ s: {}, history: { recent: [] } });
   const [loading, setLoading] = useState(true);
   const busy = useRef(false);
   async function refresh(force = true) {
@@ -21,16 +21,17 @@ export function useMonitor() {
       const key = createHash("sha256")
         .update(JSON.stringify(s, Object.keys(s).sort()))
         .digest("hex");
-      const raw = cache.get(key);
-      const previous: History = raw ? JSON.parse(raw) : { recent: [] };
-      const history = await sharedHistory(
-        environment.supportPath,
-        key,
-        force,
-        () => sample(s),
-        previous,
+      const directory = environment.supportPath;
+      setData({ s, history: await savedHistory(directory, key) });
+      const history = await sharedHistory(directory, key, force, () =>
+        sample(s),
       );
       setData({ s, history });
+    } catch (error) {
+      setData((old) => ({
+        ...old,
+        error: error instanceof Error ? error.message : String(error),
+      }));
     } finally {
       busy.current = false;
       setLoading(false);

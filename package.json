@@ -15,7 +15,7 @@
     {
       "name": "status",
       "title": "Show Server Status",
-      "description": "Inspect server metrics and recent health checks",
+      "description": "See what needs attention, every check, and recent outages",
       "mode": "view"
     }
   ],
@@ -41,13 +41,13 @@
     {
       "name": "server",
       "title": "Linux Server",
-      "description": "View SSH reachability and hardware utilisation",
+      "description": "Temperature, memory, disk and CPU gauges",
       "interval": "5m"
     },
     {
       "name": "services",
       "title": "Service Health",
-      "description": "Check public endpoints and local services",
+      "description": "Names the services that are down, or confirms all are up",
       "interval": "5m"
     }
   ]

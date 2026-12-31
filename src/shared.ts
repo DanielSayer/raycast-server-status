@@ -10,13 +10,25 @@ import { join } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 import { append, type History, type Reading } from "./checks";
 
+/** The saved readings, shown while a new probe runs. */
+export async function savedHistory(
+  directory: string,
+  key: string,
+): Promise<History> {
+  try {
+    return JSON.parse(await readFile(join(directory, key + ".json"), "utf8"));
+  } catch {
+    /* First reading or interrupted local storage. */
+    return { recent: [] };
+  }
+}
+
 // Raycast can launch both cards and the command in separate processes.
 export async function sharedHistory(
   directory: string,
   key: string,
   force: boolean,
   probe: () => Promise<Reading>,
-  fallback: History,
 ): Promise<History> {
   await mkdir(directory, { recursive: true });
   const file = join(directory, key + ".json");
@@ -37,12 +49,7 @@ export async function sharedHistory(
     }
   }
   try {
-    let history = fallback;
-    try {
-      history = JSON.parse(await readFile(file, "utf8"));
-    } catch {
-      /* First reading or interrupted local storage. */
-    }
+    const history = await savedHistory(directory, key);
     const at = history.recent[0]?.at ?? 0;
     if (at >= started || (!force && Date.now() - at < 45000)) return history;
     const next = append(history, await probe());

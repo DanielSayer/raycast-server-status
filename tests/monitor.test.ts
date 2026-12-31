@@ -6,38 +6,41 @@ import { sharedHistory } from "../src/shared";
 import assert from "node:assert/strict";
 import { append, check, sample, type History } from "../src/checks";
 import { args, parse, command } from "../src/linux";
-import { rows, startupDiagnostic } from "../src/rows";
+import {
+  disconnected,
+  exceptions,
+  gauges,
+  outages,
+  services,
+  startup,
+  uptime,
+} from "../src/view";
+const brief = (s: Parameters<typeof services>[0], h: History) =>
+  services(s, h.recent[0]).map((x) => [x.name, x.text, x.health]);
 test("two cards and details share a single cold refresh", async (t) => {
   const directory = await mkdtemp(join(tmpdir(), "widget-test-"));
   t.after(() => rm(directory, { recursive: true, force: true }));
   let calls = 0;
   const read = () =>
-    sharedHistory(
-      directory,
-      "demo",
-      false,
-      async () => {
-        calls++;
-        return {
-          at: Date.now(),
-          state: "Online",
-          ready: { state: "429", ok: false },
-        };
-      },
-      { recent: [] },
-    );
+    sharedHistory(directory, "demo", false, async () => {
+      calls++;
+      return {
+        at: Date.now(),
+        state: "Online",
+        ready: { state: "429", ok: false },
+      };
+    });
   const histories = await Promise.all([read(), read(), read()]);
   assert.equal(calls, 1);
   for (const h of histories)
-    assert.deepEqual(rows({}, h, true)[0], [
-      "Ready",
-      "Rate limited",
-      undefined,
+    assert.deepEqual(brief({ READY: "https://example.org" }, h), [
+      ["Website", "Rate limited", "unknown"],
     ]);
 });
 
 test("live endpoints take priority over container access and retain startup evidence", () => {
   const s = {
+    READY: "https://example.org/ready",
     PROCESS: "https://example.org/worker",
     LIVE: "https://example.org/live",
     WEB: "web",
@@ -56,29 +59,28 @@ test("live endpoints take priority over container access and retain startup evid
     process: ok,
   };
   const h = append({ recent: [] }, reading);
-  assert.deepEqual(rows(s, h, true), [
-    ["Ready", "200", true],
-    ["Web", "200", true],
-    ["Worker", "200", true],
-    ["watch.timer", "failed", false],
+  assert.deepEqual(brief(s, h), [
+    ["Website", "Up", "ok"],
+    ["Web server", "Up", "ok"],
+    ["Worker", "Up", "ok"],
+    ["watch timer", "Failed", "down"],
   ]);
-  assert.match(startupDiagnostic(s, h)[0][1], /currently ready/);
+  assert.match(startup(s, h.recent[0])!.text, /up now/);
   const failure = append(h, {
     ...reading,
     at: 2,
     process: { state: "503", ok: false },
   });
-  assert.equal(failure.publicAt, 1);
-  assert.deepEqual(rows(s, failure, true)[2], ["Worker", "503", false]);
-  assert.equal(startupDiagnostic(s, failure)[0][1], "failed");
+  assert.deepEqual(brief(s, failure)[2], ["Worker", "HTTP 503", "down"]);
+  assert.equal(startup(s, failure.recent[0])!.text, "Failed");
   const offline = append(h, {
     ...reading,
     at: 3,
     metrics: undefined,
     state: "SSH timeout",
   });
-  assert.equal(startupDiagnostic(s, offline)[0][1], "unknown");
-  assert.equal(rows(s, offline, true)[2][2], true);
+  assert.equal(startup(s, offline.recent[0])!.text, "Not checked");
+  assert.equal(brief(s, offline)[2][2], "ok");
 });
 test("alias alone needs no Docker, systemd or HTTP", () => {
   const s = { HOST: "example-host" };
@@ -86,13 +88,14 @@ test("alias alone needs no Docker, systemd or HTTP", () => {
   assert.ok(args(s).includes("BatchMode=yes"));
   assert.ok(args(s).includes("StrictHostKeyChecking=yes"));
   const metrics = parse("CPU=0%\nRAM=54%\nDisk=23%\nUptime=1d 3h 2m\nEND\n");
-  const result = rows(
-    s,
-    { recent: [{ metrics, state: "Online", at: 1 }] },
-    false,
+  assert.deepEqual(
+    gauges(metrics).map((g) => [g.title, g.value, g.fraction]),
+    [
+      ["Memory", "54%", 0.54],
+      ["Disk", "23%", 0.23],
+      ["CPU", "0%", 0],
+    ],
   );
-  assert.equal(result[1][1], "0%");
-  assert.equal(result[5][1], "—");
 });
 test("second configuration exposes only selected integrations", () => {
   const s = {
@@ -108,12 +111,12 @@ test("second configuration exposes only selected integrations", () => {
     "Uptime=5d\nPeak=43°C\nFan=0 rpm\nWORKER=running\nTunnel=503\nUnit:jobs.timer=active\nEND",
   );
   const h = { recent: [{ metrics, state: "Online", at: 1 }] };
-  assert.deepEqual(rows(s, h, true), [
-    ["Worker", "running", undefined],
-    ["Tunnel", "503", false],
-    ["jobs.timer", "active", true],
+  assert.deepEqual(brief(s, h), [
+    ["Worker container", "Running, no health check", "ok"],
+    ["Tunnel", "HTTP 503", "down"],
+    ["jobs timer", "Scheduled", "ok"],
   ]);
-  assert.equal(rows(s, h, false)[5][1], "43°C · 0 rpm");
+  assert.equal(gauges(metrics)[0].value, "43°C");
 });
 test("reject options, shell syntax, nonlocal tunnels and partial results", () => {
   for (const s of [
@@ -158,9 +161,73 @@ test("public success survives SSH failure without showing stale CPU as current",
       state: "SSH timeout",
       ready: { state: "200", ok: true, ms: 42 },
     });
+  const s = { HOST: "lab", LABEL: "Lab", READY: "https://example.org" };
   assert.equal(h.last?.at, 1);
-  assert.equal(h.publicAt, 21);
-  assert.equal(h.recent.length, 12);
-  assert.equal(rows({}, h, false).length, 2);
-  assert.equal(rows({}, h, true)[0][2], true);
+  assert.equal(h.recent.length, 21);
+  assert.deepEqual(gauges(h.recent[0].metrics), []);
+  assert.deepEqual(disconnected(s, h), {
+    title: "Can't connect to Lab",
+    text: "SSH timeout",
+    lastSeen: 1,
+  });
+  assert.deepEqual(exceptions(s, h), []);
+});
+test("services card lists exceptions and never counts unchecked as passed", () => {
+  const s = {
+    HOST: "lab",
+    READY: "https://example.org",
+    PROCESS: "https://example.org/worker",
+    UNITS: "a,b.timer",
+  };
+  const ok = { state: "200", ok: true, ms: 40 };
+  const metrics = {
+    Uptime: "1d",
+    "Unit:a": "active",
+    "Unit:b.timer": "active",
+  };
+  const up = { at: 1, state: "Online", metrics, ready: ok, process: ok };
+  const titles = (r: typeof up | object) =>
+    exceptions(s, { recent: [{ ...up, ...r }] }).map((x) => [x.title, x.text]);
+  assert.deepEqual(titles({}), []);
+  assert.deepEqual(titles({ process: { state: "503", ok: false } }), [
+    ["Worker", "HTTP 503"],
+    ["3 others up", ""],
+  ]);
+  assert.deepEqual(titles({ metrics: undefined, state: "SSH timeout" }), [
+    ["2 not checked", "SSH timeout"],
+    ["2 others up", ""],
+  ]);
+  assert.deepEqual(titles({ ready: { state: "429", ok: false } }), [
+    ["Website", "Rate limited"],
+    ["3 others up", ""],
+  ]);
+});
+test("outages span consecutive failures and stay open across unknown readings", () => {
+  const s = { READY: "https://example.org" };
+  let h: History = { recent: [] };
+  for (const [at, state] of [
+    [1, "200"],
+    [2, "503"],
+    [3, "429"],
+    [4, "503"],
+    [5, "200"],
+    [6, "Timeout"],
+  ] as const)
+    h = append(h, { at, state: "", ready: { state, ok: state === "200" } });
+  assert.deepEqual(
+    outages(s, h).map(({ text, from, to }) => [text, from, to]),
+    [
+      ["Timeout", 6, undefined],
+      ["HTTP 503", 2, 5],
+    ],
+  );
+});
+test("gauges warn at their thresholds and uptime drops empty units", () => {
+  const level = (m: Record<string, string>) => gauges(m)[0].level;
+  assert.equal(level({ Disk: "79%" }), "normal");
+  assert.equal(level({ Disk: "80%" }), "high");
+  assert.equal(level({ RAM: "95%" }), "critical");
+  assert.equal(uptime("0d 4h 49m"), "4h 49m");
+  assert.equal(uptime("0d 0h 3m"), "3m");
+  assert.equal(uptime("12d 4h 9m"), "12d 4h");
 });
